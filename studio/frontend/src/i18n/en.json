@@ -1,0 +1,15 @@
+{
+  "app": { "title": "AgriVision Studio", "subtitle": "Dataset unification platform" },
+  "nav": { "datasets": "Datasets", "review": "Review", "export": "Export", "settings": "Settings" },
+  "sidebar": { "datasets": "Datasets", "splits": "Splits", "classes": "Classes", "sources": "Sources", "all": "All", "train": "Train", "val": "Validation", "test": "Test" },
+  "toolbar": { "search": "Search...", "filter_split": "Split", "filter_task": "Task", "filter_status": "Status", "filter_class": "Class", "all": "All" },
+  "status": { "kept": "Kept", "review": "In review", "removed": "Removed" },
+  "actions": { "keep": "Keep", "remove": "Remove", "review": "Flag review", "save": "Save", "cancel": "Cancel", "delete": "Delete" },
+  "task": { "classification": "Classification", "detection": "Detection", "unlabeled": "Unlabeled" },
+  "inspector": { "title": "Inspector", "quality": "Quality", "blur": "Blur", "brightness": "Brightness", "ocr": "OCR watermark", "annotation": "Annotation", "detections": "Detections", "source": "Source", "license": "License", "version": "Version", "history": "History" },
+  "export": { "title": "Export preview", "layout": "Layout", "classification": "Classification", "detection": "Detection", "unified": "Unified", "images": "images", "classes": "classes" },
+  "toast": { "saved": "Saved successfully", "error": "Error saving", "kept": "Sample kept", "removed": "Sample removed", "reviewed": "Sample flagged for review" },
+  "theme": { "light": "Light", "dark": "Dark" },
+  "loading": "Loading...",
+  "empty": "No samples to show"
+}

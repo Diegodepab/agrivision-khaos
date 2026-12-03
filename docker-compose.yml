@@ -39,6 +39,32 @@ services:
       - --port
       - "5151"
 
+  studio-backend:
+    build:
+      context: .
+      dockerfile: studio/backend/Dockerfile
+    image: agrivision-studio-backend:latest
+    restart: unless-stopped
+    depends_on:
+      - mongo
+    environment:
+      - FIFTYONE_DATABASE_URI=mongodb://mongo:27017/
+    ports:
+      - "${STUDIO_BIND_ADDRESS:-127.0.0.1}:${STUDIO_PORT:-8321}:8321"
+    volumes:
+      - "${RAW_DATA_HOST_PATH:-./data/raw}:/datasets/raw:ro"
+      - "${PROCESSED_DATA_HOST_PATH:-./data/processed}:/datasets/processed:ro"
+    command:
+      - uv
+      - run
+      - --no-sync
+      - uvicorn
+      - studio.backend.app.main:app
+      - --host
+      - 0.0.0.0
+      - --port
+      - "8321"
+
   docs:
     build:
       context: .

@@ -1,0 +1,15 @@
+{
+  "app": { "title": "AgriVision Studio", "subtitle": "Plataforma de unificación de datasets" },
+  "nav": { "datasets": "Datasets", "review": "Revisión", "export": "Exportar", "settings": "Ajustes" },
+  "sidebar": { "datasets": "Datasets", "splits": "Particiones", "classes": "Clases", "sources": "Fuentes", "all": "Todos", "train": "Entrenamiento", "val": "Validación", "test": "Test" },
+  "toolbar": { "search": "Buscar...", "filter_split": "Partición", "filter_task": "Tarea", "filter_status": "Estado", "filter_class": "Clase", "all": "Todos" },
+  "status": { "kept": "Aprobada", "review": "En revisión", "removed": "Descartada" },
+  "actions": { "keep": "Aprobar", "remove": "Descartar", "review": "Marcar revisión", "save": "Guardar", "cancel": "Cancelar", "delete": "Eliminar" },
+  "task": { "classification": "Clasificación", "detection": "Detección", "unlabeled": "Sin etiquetar" },
+  "inspector": { "title": "Inspector", "quality": "Calidad", "blur": "Desenfoque", "brightness": "Brillo", "ocr": "Marca de agua OCR", "annotation": "Anotación", "detections": "Detecciones", "source": "Origen", "license": "Licencia", "version": "Versión", "history": "Historial" },
+  "export": { "title": "Vista previa de exportación", "layout": "Layout", "classification": "Clasificación", "detection": "Detección", "unified": "Unificado", "images": "imágenes", "classes": "clases" },
+  "toast": { "saved": "Guardado correctamente", "error": "Error al guardar", "kept": "Muestra aprobada", "removed": "Muestra descartada", "reviewed": "Muestra marcada para revisión" },
+  "theme": { "light": "Claro", "dark": "Oscuro" },
+  "loading": "Cargando...",
+  "empty": "No hay muestras que mostrar"
+}

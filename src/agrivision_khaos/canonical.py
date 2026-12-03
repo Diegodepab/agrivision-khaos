@@ -1,0 +1,38 @@
+"""Canonical sample-field helpers shared by the pipeline and exporters.
+
+These functions read the canonical FiftyOne schema defined in
+``AGENTS.md`` §4. They are pure (no FiftyOne state) so they can be imported
+from the ``exports`` subpackage without triggering a circular import with
+``pipeline.py``.
+"""
+
+from __future__ import annotations
+
+import re
+import unicodedata
+from typing import Any
+
+
+def slugify(value: str, default: str = "unknown") -> str:
+    """Normalize a label or path segment into a filesystem-safe slug."""
+    normalized = normalize_text(value)
+    normalized = re.sub(r"[^a-z0-9]+", "_", normalized).strip("_")
+    return normalized or default
+
+
+def normalize_text(value: str | None) -> str:
+    """Lowercase, strip accents, collapse whitespace, unify separators."""
+    if not value:
+        return ""
+    decomposed = unicodedata.normalize("NFKD", str(value))
+    ascii_text = "".join(ch for ch in decomposed if not unicodedata.combining(ch))
+    return re.sub(r"\s+", " ", ascii_text.replace("_", " ").replace("-", " ")).strip().lower()
+
+
+def sample_field(sample: Any, field_name: str, default: Any = None) -> Any:
+    """Read a sample field by name, tolerating missing fields."""
+    try:
+        value = sample[field_name]
+    except (KeyError, Exception):
+        return default
+    return default if value is None else value

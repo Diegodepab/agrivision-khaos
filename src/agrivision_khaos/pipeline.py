@@ -67,6 +67,13 @@ from agrivision_khaos.models import (
 )
 from agrivision_khaos.preflight import run_preflight
 from agrivision_khaos.split_audit import audit_visual_splits
+from agrivision_khaos.exports import (
+    ClassificationRow,
+    DetectionBox,
+    DetectionRow,
+    Layout,
+    parse_layout,
+)
 
 logging.basicConfig(
     level=logging.INFO,
@@ -2199,7 +2206,9 @@ def export_clean_dataset(
     balance_classes: bool = False,
     balance_target: str = "median",
     cache_dir: Path | None = None,
+    layout: str | Layout = Layout.UNIFIED,
 ) -> dict[str, str]:
+    layout = parse_layout(layout) if isinstance(layout, str) else layout
     policy = policy or CurationPolicy()
     unknown_formats = sorted(set(output_formats) - SUPPORTED_OUTPUT_FORMATS)
     if not output_formats or unknown_formats:
@@ -2491,7 +2500,180 @@ def export_clean_dataset(
         raise RuntimeError(
             f"No se generó ningún formato solicitado: {errors or statistics['skipped_formats']}"
         )
+
+    # ---- Unified layout (AgriFed-compatible annotations/labels.csv) ----
+    if layout in (Layout.CLASSIFICATION, Layout.DETECTION, Layout.UNIFIED):
+        rows = _read_unified_manifest_rows(export_dir)
+        classification_rows, detection_rows = _route_unified_rows(rows, layout)
+        # Populate detection boxes from the FiftyOne snapshot (one pass).
+        if detection_rows and has_detections and snapshot_view is not None:
+            _populate_detection_boxes(snapshot_view, detection_rows)
+        if layout == Layout.UNIFIED:
+            unified_artifacts = _export_unified(
+                export_dir, images_dir, classification_rows, detection_rows,
+                label_mapping, summary,
+            )
+        elif layout == Layout.CLASSIFICATION:
+            from agrivision_khaos.exports import export_classification_layout
+            unified_artifacts = export_classification_layout(
+                export_dir, images_dir, classification_rows, label_mapping, summary
+            )
+        else:  # DETECTION
+            from agrivision_khaos.exports import export_detection_layout
+            unified_artifacts = export_detection_layout(
+                export_dir, images_dir, detection_rows, label_mapping, summary
+            )
+        exports.update(unified_artifacts)
+        summary["export"]["layout"] = layout.value
+
     return exports
+
+
+def _read_unified_manifest_rows(export_dir: Path) -> list[dict[str, Any]]:
+    """Read the per-sample manifest written earlier in this run."""
+    import json as _json
+
+    manifest = export_dir / "manifest.jsonl"
+    if not manifest.exists():
+        return []
+    rows: list[dict[str, Any]] = []
+    with manifest.open("r", encoding="utf-8") as handle:
+        for line in handle:
+            line = line.strip()
+            if line:
+                rows.append(_json.loads(line))
+    return rows
+
+
+def _route_unified_rows(
+    rows: list[dict[str, Any]], layout: Layout
+) -> tuple[list[ClassificationRow], list[DetectionRow]]:
+    """Split unified manifest rows into classification / detection layouts."""
+    classification_rows: list[ClassificationRow] = []
+    detection_rows: list[DetectionRow] = []
+    for row in rows:
+        task_type = str(row.get("task_type", "") or "").lower()
+        has_classification = "classification" in task_type
+        has_detection = "detection" in task_type
+        if not (has_classification or has_detection):
+            continue
+
+        if layout == Layout.CLASSIFICATION and not has_classification:
+            continue
+        if layout == Layout.DETECTION and not has_detection:
+            continue
+
+        filename = str(row.get("filepath", "")).rsplit("/", 1)[-1]
+        split = str(row.get("assigned_split", "") or "")
+        source_dataset = str(row.get("source_dataset", "") or "")
+        source_url = str(row.get("source_url", "") or "")
+        source_path = str(row.get("source_path", "") or "")
+        sha256 = str(row.get("asset_sha256", "") or "")
+        size_bytes = int(row.get("size_bytes", 0) or 0)
+
+        if has_classification:
+            normalized_label = str(row.get("normalized_label", "") or "")
+            classification_rows.append(
+                ClassificationRow(
+                    sample_id=str(row.get("id", "")),
+                    filename=filename,
+                    split=split,
+                    normalized_label=normalized_label,
+                    task_type="classification",
+                    source_dataset=source_dataset,
+                    source_url=source_url,
+                    source_path=source_path,
+                    asset_sha256=sha256,
+                    size_bytes=size_bytes,
+                    source_label=str(row.get("source_label", "") or ""),
+                )
+            )
+
+        if has_detection:
+            normalized_labels = tuple(
+                str(x) for x in (row.get("normalized_labels", "").split(",") if isinstance(row.get("normalized_labels"), str) else row.get("normalized_labels", []) or []) if x
+            )
+            detection_rows.append(
+                DetectionRow(
+                    sample_id=str(row.get("id", "")),
+                    filename=filename,
+                    split=split,
+                    normalized_labels=normalized_labels,
+                    boxes=(),  # filled below from the FiftyOne snapshot
+                    task_type="detection",
+                    source_dataset=source_dataset,
+                    source_url=source_url,
+                    source_path=source_path,
+                    asset_sha256=sha256,
+                    size_bytes=size_bytes,
+                )
+            )
+    return classification_rows, detection_rows
+
+
+def _export_unified(
+    export_dir: Path,
+    images_dir: Path,
+    classification_rows: list[ClassificationRow],
+    detection_rows: list[DetectionRow],
+    label_mapping: dict[str, Any],
+    summary: dict[str, Any],
+) -> dict[str, str]:
+    """Compose both layouts in a single bundle."""
+    from agrivision_khaos.exports import export_unified_layout
+
+    return export_unified_layout(
+        export_dir,
+        images_dir,
+        classification_rows,
+        detection_rows,
+        label_mapping,
+        summary,
+    )
+
+
+def _populate_detection_boxes(
+    snapshot_view: Any, detection_rows: list[DetectionRow]
+) -> None:
+    """Fill ``boxes`` in each DetectionRow from the FiftyOne snapshot.
+
+    One pass over the snapshot; the row index is matched by ``sample_id``.
+    """
+    by_id: dict[str, DetectionRow] = {row.sample_id: row for row in detection_rows}
+    for sample in snapshot_view:
+        sample_id = sample.id
+        row = by_id.get(sample_id)
+        if row is None:
+            continue
+        detections = sample_field(sample, "ground_truth_detections")
+        if detections is None:
+            continue
+        boxes: list[DetectionBox] = []
+        for detection in getattr(detections, "detections", None) or []:
+            bbox = list(getattr(detection, "bounding_box", None) or [])
+            if len(bbox) != 4:
+                continue
+            x, y, w, h = bbox
+            cx = x + w / 2.0
+            cy = y + h / 2.0
+            label = str(getattr(detection, "label", "") or "")
+            boxes.append(DetectionBox(
+                class_label=label, cx=cx, cy=cy, w=w, h=h,
+            ))
+        row = DetectionRow(
+            sample_id=row.sample_id,
+            filename=row.filename,
+            split=row.split,
+            normalized_labels=row.normalized_labels,
+            boxes=tuple(boxes),
+            task_type=row.task_type,
+            source_dataset=row.source_dataset,
+            source_url=row.source_url,
+            source_path=row.source_path,
+            asset_sha256=row.asset_sha256,
+            size_bytes=row.size_bytes,
+        )
+        by_id[row.sample_id] = row
 
 
 def compute_class_weights(dataset: fo.Dataset) -> dict[str, float]:
@@ -2864,6 +3046,7 @@ def _execute_pipeline(
             balance_classes=getattr(args, "balance_classes", False),
             balance_target=getattr(args, "balance_target", "median"),
             cache_dir=cache_dir,
+            layout=args.layout,
         )
         export_errors = {
             key: value for key, value in exports.items() if key.endswith("_error")
@@ -2942,6 +3125,12 @@ def main() -> None:
     parser.add_argument("--policy", default="configs/quality-first.yaml")
     parser.add_argument("--workers", type=int, default=default_workers())
     parser.add_argument("--output-formats", default="coco,yolo,classification")
+    parser.add_argument(
+        "--layout",
+        default="unified",
+        choices=["classification", "detection", "unified"],
+        help="On-disk mentalité for the unified export (default: unified).",
+    )
     parser.add_argument("--cleanlab-mode", default="auto", choices=["auto", "on", "off"])
     parser.add_argument("--export-dir", default="/datasets/processed")
     parser.add_argument("--report-dir", default="reports/pipeline")

@@ -8,16 +8,15 @@ server-side.
 from __future__ import annotations
 
 from collections import Counter
-from typing import Any
-
-import fiftyone as fo
-from fastapi import FastAPI, HTTPException, Query, UploadFile
-from fastapi.middleware.cors import CORSMiddleware
-from fastapi.responses import FileResponse
 from pathlib import Path
 
+import fiftyone as fo
+from fastapi import FastAPI, HTTPException, Query
+from fastapi.middleware.cors import CORSMiddleware
+from fastapi.responses import FileResponse
+
 from studio.backend.app.converters import to_detail, to_summary
-from studio.backend.app.deps import get_db, get_dataset
+from studio.backend.app.deps import get_dataset, get_db
 from studio.backend.app.schemas import (
     ClassReorder,
     DatasetSummary,
@@ -69,12 +68,11 @@ def list_datasets(db=fo.Database) -> list[str]:
 @app.get("/api/datasets/{name}", response_model=DatasetSummary)
 def dataset_summary(name: str, dataset=fo.load_dataset) -> DatasetSummary:
     ds = get_dataset(name)
-    counts = Counter()
+    kept = review = removed = 0
     splits: Counter = Counter()
     classes: Counter = Counter()
     task_types: Counter = Counter()
     sources: Counter = Counter()
-    kept = review = removed = 0
     for sample in ds:
         curation = sample.get("curation") or {}
         status = curation.get("status", "review")
@@ -129,7 +127,7 @@ def reorder_classes(name: str, payload: ClassReorder, dataset=fo.load_dataset) -
             if old in payload.new_names:
                 sample["normalized_label"] = payload.new_names[old]
             labels = list(sample.get("normalized_labels", []) or [])
-            labels = [payload.new_names.get(l, l) for l in labels]
+            labels = [payload.new_names.get(label, label) for label in labels]
             sample["normalized_labels"] = labels
     return {"ok": True, "order": meta, "renamed": payload.new_names}
 

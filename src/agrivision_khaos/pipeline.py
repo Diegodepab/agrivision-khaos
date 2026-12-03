@@ -53,6 +53,13 @@ from agrivision_khaos.export_assets import (
     export_filename,
     link_export_asset,
 )
+from agrivision_khaos.exports import (
+    ClassificationRow,
+    DetectionBox,
+    DetectionRow,
+    Layout,
+    parse_layout,
+)
 from agrivision_khaos.families import (
     audit_assignments,
     human_rejections,
@@ -67,13 +74,6 @@ from agrivision_khaos.models import (
 )
 from agrivision_khaos.preflight import run_preflight
 from agrivision_khaos.split_audit import audit_visual_splits
-from agrivision_khaos.exports import (
-    ClassificationRow,
-    DetectionBox,
-    DetectionRow,
-    Layout,
-    parse_layout,
-)
 
 logging.basicConfig(
     level=logging.INFO,
@@ -452,20 +452,20 @@ def render_example_card(example: dict[str, object], caption: str | None = None) 
     b64 = get_base64_image(str(example["filepath"]))
     if not b64:
         return ""
-    
+
     source = str(example.get('source_dataset', ''))
     if len(source) > 15:
         source = source[:15] + "..."
-        
+
     filename = os.path.basename(str(example["filepath"]))
     if len(filename) > 15:
         filename = filename[:15] + "..."
-        
+
     label = str(example.get('label', ''))
     base_file = os.path.basename(str(example.get('filepath', '')))
-    
+
     subtitle = f"<strong>{html.escape(source)}</strong> | {html.escape(label)}<br><small title='{html.escape(base_file)}'>File: {html.escape(filename)}</small>"
-    
+
     details = [
         f"fase {format_report_value(example.get('phase'))}",
         f"conf {format_report_value(example.get('confidence'))}",
@@ -478,7 +478,7 @@ def render_example_card(example: dict[str, object], caption: str | None = None) 
         f"smear {format_report_value(example.get('has_smearing'))}",
     )
     metric_badges = "".join(f'<span class="badge">{html.escape(m)}</span> ' for m in metrics if m and not m.endswith('None'))
-    
+
     return (
         '<article class="example">'
         f'<img src="data:image/jpeg;base64,{b64}" alt="">'
@@ -526,7 +526,7 @@ def render_duplicate_sections(title: str, sections: list[dict[str, object]]) -> 
             import os
             kept_filename = os.path.basename(str(kept.get("filepath", "")))
             removed_filename = os.path.basename(str(removed.get("filepath", "")))
-            
+
             kept_metrics = f"<span class='badge'>blur {format_report_value(kept.get('blur_variance'))}</span> <span class='badge'>res {format_report_value(kept.get('width'))}x{format_report_value(kept.get('height'))}</span>"
             status_names = {"kept": "Conservada", "removed": "Descartada", "review": "En revisión"}
             kept_state = status_names.get(str(kept.get("status", "")), "Representante")
@@ -576,7 +576,7 @@ def render_count_table(title: str, rows: dict[str, dict[str, int]], show_drop_ra
         removed_q = counts.get('removed_quality', counts.get('removed', 0))
         removed_d = counts.get('removed_duplicates', 0)
         total_removed = removed_q + removed_d
-        
+
         row_html = (
             "<tr>"
             f"<td>{html.escape(name)}</td>"
@@ -585,21 +585,21 @@ def render_count_table(title: str, rows: dict[str, dict[str, int]], show_drop_ra
             f"<td class='number-cell'>{review}</td>"
             f"<td class='number-cell removed-col'>{total_removed}</td>"
         )
-        
+
         if show_drop_rates:
             pct_q = (removed_q / total * 100) if total > 0 else 0.0
             pct_d = (removed_d / total * 100) if total > 0 else 0.0
             q_color = "#991b1b" if pct_q > 30 else "#475569"
             q_weight = "bold" if pct_q > 30 else "normal"
-            
+
             row_html += (
                 f"<td class='number-cell' style='color:{q_color}; font-weight:{q_weight};'>{pct_q:.1f}%</td>"
                 f"<td class='number-cell' style='color:#64748b;'>{pct_d:.1f}%</td>"
             )
-        
+
         row_html += "</tr>"
         body.append(row_html)
-        
+
     header = (
         "<table><thead><tr><th>Grupo</th><th class='number-cell'>Total</th><th class='number-cell'>Kept</th>"
         "<th class='number-cell'>Review</th><th class='number-cell removed-col'>Removed</th>"
@@ -607,7 +607,7 @@ def render_count_table(title: str, rows: dict[str, dict[str, int]], show_drop_ra
     if show_drop_rates:
         header += "<th class='number-cell'>% Descarte (Calidad)</th><th class='number-cell'>% Descarte (Duplicados)</th>"
     header += "</tr></thead><tbody>"
-    
+
     return (
         f"<h2>{html.escape(title)}</h2>"
         + header
@@ -618,7 +618,7 @@ def render_count_table(title: str, rows: dict[str, dict[str, int]], show_drop_ra
 def render_contamination_matrix(cross_contamination: list[dict[str, object]]) -> str:
     if not cross_contamination:
         return ""
-        
+
     items = []
     for entry in cross_contamination:
         ds = entry.get("datasets", [])
@@ -629,10 +629,10 @@ def render_contamination_matrix(cross_contamination: list[dict[str, object]]) ->
                 f"<span style='color: #ef4444; font-weight: bold;'>{entry.get('count')}</span> imágenes idénticas compartidas"
                 f"</li>"
             )
-            
+
     if not items:
         return ""
-        
+
     return (
         "<div style='max-width: 1280px; margin: 0 auto 32px; background: #ffffff; padding: 24px; border-radius: 12px; border: 1px solid #e2e8f0; box-shadow: 0 1px 3px 0 rgb(0 0 0 / 0.1);'>"
         "<h3 style='margin-top: 0; color: #0f172a;'>Fuga de Datos / Contaminación Cruzada</h3>"
@@ -655,7 +655,7 @@ def render_ontology_harmonization_section(label_mapping: dict[str, Any]) -> str:
     matrix = label_mapping.get("dataset_matrix", [])
     yaml_text = label_mapping.get("proposed_yaml", "")
     applied = label_mapping.get("applied", {})
-    
+
     total_raw = sum(len(m.get("original_labels", [])) for m in matrix) if matrix else len(applied)
     total_canonical = len(matrix) if matrix else len(set(applied.values()))
     cross_dataset_typos = [t for t in typos if t.get("cross_dataset") or t.get("recommended_merge")]
@@ -670,7 +670,7 @@ def render_ontology_harmonization_section(label_mapping: dict[str, Any]) -> str:
             badge_color = "#dc2626" if sim >= 85 else "#d97706"
             badge_bg = "#fef2f2" if sim >= 85 else "#fffbeb"
             canon = t.get("suggested_canonical") or "-"
-            
+
             rows.append(
                 "<tr>"
                 f"<td><strong>{html.escape(str(t['left']))}</strong><br><small style='color:#64748b;'>{html.escape(str(left_ds))} ({t.get('left_count', 0)} imgs)</small></td>"
@@ -790,12 +790,12 @@ def write_reports(
     details.reason-group {{ margin: 16px 0; border: 1px solid #e2e8f0; border-radius: 12px; padding: 16px; background: #ffffff; box-shadow: 0 1px 3px 0 rgb(0 0 0 / 0.05); transition: all 0.2s; }}
     details.reason-group:hover {{ box-shadow: 0 4px 6px -1px rgb(0 0 0 / 0.08); }}
     details.reason-group > summary {{ cursor: pointer; list-style: none; font-weight: 600; color: #334155; }}
-    
+
     .stats {{ display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 16px; margin-top: 24px; }}
     .stat {{ background: #f8fafc; border: 1px solid #e2e8f0; border-radius: 12px; padding: 20px; }}
     .stat strong {{ display: block; font-size: 30px; font-weight: 700; color: #0f172a; }}
     .stat span {{ color: #64748b; font-size: 0.85em; text-transform: uppercase; letter-spacing: 0.05em; margin-top: 4px; display: block; font-weight: 600; }}
-    
+
     .progress-bar {{ display: flex; height: 10px; border-radius: 6px; overflow: hidden; margin-top: 24px; background: #e2e8f0; }}
     .progress-kept {{ background: #10b981; }}
     .progress-review {{ background: #f59e0b; }}
@@ -805,14 +805,14 @@ def write_reports(
     th, td {{ border-bottom: 1px solid #e2e8f0; padding: 12px 16px; text-align: left; }}
     th {{ background: #f8fafc; font-weight: 600; color: #475569; font-size: 0.85em; text-transform: uppercase; letter-spacing: 0.05em; }}
     tr:last-child td {{ border-bottom: none; }}
-    
+
     .grid {{ display: grid; grid-template-columns: repeat(auto-fill, minmax(200px, 1fr)); gap: 16px; margin-top: 16px; }}
     .grid-pairs {{ display: flex; flex-wrap: wrap; gap: 16px; margin-top: 16px; }}
     .example {{ border: 1px solid #e2e8f0; border-radius: 12px; padding: 12px; background: #ffffff; box-shadow: 0 1px 2px 0 rgb(0 0 0 / 0.05); }}
     .example img {{ width: 100%; aspect-ratio: 1 / 1; object-fit: cover; border-radius: 8px; margin-bottom: 8px; }}
     .example span, .example small {{ display: block; color: #64748b; margin-top: 4px; }}
     .example strong {{ color: #0f172a; }}
-    
+
     code {{ background: #f1f5f9; padding: 3px 6px; border-radius: 4px; font-family: monospace; color: #1e293b; font-size: 0.85em; border: 1px solid #e2e8f0; }}
     .status-kept {{ color: #10b981; font-weight: 600; }}
     .status-removed {{ color: #ef4444; font-weight: 600; }}
@@ -826,20 +826,20 @@ def write_reports(
   <div class="hero">
     <h1>AgriVision Khaos &middot; Reporte de Curación</h1>
     <p><strong>Dataset:</strong> {html.escape(dataset_name)} &nbsp;|&nbsp; <strong>Run:</strong> <code>{html.escape(run_id)}</code></p>
-    
+
     <div class="progress-bar">
       <div class="progress-kept" style="width: {max(0, summary['counts']['kept'] / max(1, summary['counts']['initial']) * 100)}%" title="Conservadas"></div>
       <div class="progress-review" style="width: {max(0, summary['counts']['review'] / max(1, summary['counts']['initial']) * 100)}%" title="En Revisión"></div>
       <div class="progress-removed" style="width: {max(0, summary['counts']['removed'] / max(1, summary['counts']['initial']) * 100)}%" title="Eliminadas"></div>
     </div>
-    
+
     <section class="stats">
       <div class="stat"><strong>{summary['counts']['initial']:,}</strong><span>Iniciales</span></div>
       <div class="stat"><strong style="color: #059669;">{summary['counts']['kept']:,}</strong><span>Exportadas</span></div>
       <div class="stat"><strong style="color: #d97706;">{summary['counts']['review']:,}</strong><span>En Revisión</span></div>
       <div class="stat"><strong style="color: #dc2626;">{summary['counts']['removed']:,}</strong><span>Descartadas</span></div>
     </section>
-    
+
     <div style="margin-top: 24px; padding: 18px; background: #f8fafc; border-radius: 12px; border: 1px solid #e2e8f0;">
       <h3 style="margin: 0 0 12px; font-size: 1em; color: #0f172a;">Resumen de Fases</h3>
       <ul style="margin: 0; padding-left: 20px; color: #334155; font-size: 0.9em; line-height: 1.6;">
@@ -852,8 +852,8 @@ def write_reports(
       </ul>
     </div>
   </div>
-  
-  
+
+
   <div style="max-width: 1280px; margin: 0 auto 32px; background: #ffffff; padding: 24px; border-radius: 12px; border: 1px solid #e2e8f0; box-shadow: 0 1px 3px 0 rgb(0 0 0 / 0.05);">
     <h3 style="margin-top: 0; color: #0f172a;">Sugerencia de Balanceo (Class Weights)</h3>
     <p style="color: #64748b; font-size: 0.9em; margin-bottom: 16px;">Copia y pega este fragmento en tu código de entrenamiento para penalizar matemáticamente las clases mayoritarias y ayudar a la red a converger de forma equitativa.</p>
@@ -1329,7 +1329,7 @@ def suggest_label_mappings(
     candidates = []
     typos_and_similar = []
     normalized_labels = sorted(label for label in normalized_to_sources if label)
-    
+
     antonym_prefixes = ("un_", "non_", "partially_", "pre_", "un", "non", "partially")
 
     known_standard_terms = {
@@ -1529,7 +1529,7 @@ def run_label_phase(dataset: fo.Dataset, cleanlab_mode: str, ontology_map: str |
     labels = sorted(all_raw_labels)
     mapping = suggest_label_mappings(labels, label_to_sources, label_counts)
     result = PhaseResult(name="labels")
-    
+
     automatic_map = {}
     if ontology_map:
         automatic_map = load_ontology_mapping(ontology_map)
@@ -1683,7 +1683,7 @@ def grouped_counts(dataset: fo.Dataset) -> dict[str, dict[str, dict[str, int]]]:
                 status = "removed_quality"
             elif curation:
                 status = "removed_duplicates"
-                
+
         by_source[str(sample_field(sample, "source_dataset", "unknown") or "unknown")][status] += 1
         by_label[str(sample_field(sample, "normalized_label", "unknown") or "unknown")][status] += 1
     return {
@@ -2221,7 +2221,7 @@ def export_clean_dataset(
     export_dir.mkdir(parents=True, exist_ok=True)
     images_dir = export_dir / "images"
     images_dir.mkdir(parents=True, exist_ok=True)
-    
+
     # Aplicar partición zero-leak
     split_counts = partition_dataset(
         dataset,
@@ -2302,7 +2302,7 @@ def export_clean_dataset(
         "analysis": dataset.info.get("augmentation_analysis", {}),
         "policy": policy.model_dump(mode="json"),
     })
-    
+
     clean_view = dataset.match(fo.ViewField("curation.status") == "kept")
     if not len(clean_view):
         raise RuntimeError("No quedan muestras aprobadas; no se publicará un dataset vacío")
@@ -2686,12 +2686,12 @@ def compute_class_weights(dataset: fo.Dataset) -> dict[str, float]:
     n_classes = len(counts)
     if n_classes == 0:
         return {}
-        
+
     weights = {}
     for cls, count in counts.items():
         if count > 0:
             weights[cls] = round(total_valid / (n_classes * count), 4)
-    
+
     # Ordenar por label
     return dict(sorted(weights.items()))
 

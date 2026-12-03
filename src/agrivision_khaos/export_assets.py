@@ -6,6 +6,7 @@ import hashlib
 import os
 import shutil
 from pathlib import Path
+from typing import Any
 
 EXPORT_ALGORITHM_VERSION = "export-v2"
 COPY_BLOCK_SIZE = 1024 * 1024

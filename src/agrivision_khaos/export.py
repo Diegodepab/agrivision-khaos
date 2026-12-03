@@ -155,7 +155,7 @@ def _run_export(args, output_formats, policy):
     run_id = datetime.now(UTC).strftime("%Y%m%d_%H%M%S_%f")
     export_root = Path(args.export_dir)
     export_dir = export_root / f"{args.dataset}_hitl" / run_id
-    
+
     # Intentamos cargar el label_mapping original si existe
     label_mapping = {}
     try:
@@ -210,7 +210,7 @@ def _run_export(args, output_formats, policy):
         },
     )
     os.replace(attempt_dir, export_dir)
-    
+
     logger.info("\n[bold green]=== EXPORTACIÓN MANUAL (HitL) FINALIZADA ===[/bold green]")
     logger.info(f"Dataset limpio exportado a: [bold cyan]{export_dir}[/bold cyan]")
 

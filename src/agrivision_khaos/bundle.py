@@ -15,7 +15,6 @@ import logging
 import os
 import shutil
 import subprocess
-import tarfile
 import zipfile
 from datetime import datetime
 from pathlib import Path

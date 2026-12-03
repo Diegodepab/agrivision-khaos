@@ -96,7 +96,7 @@ def _find_file_early_exit(root_dir: Path, target_exts: set[str], target_names: s
         current_dir, depth = stack.pop(0)
         if depth > max_depth:
             continue
-            
+
         try:
             for item in current_dir.iterdir():
                 if item.is_file():
@@ -106,7 +106,7 @@ def _find_file_early_exit(root_dir: Path, target_exts: set[str], target_names: s
                     stack.append((item, depth + 1))
         except Exception:
             pass
-            
+
     return None
 
 
@@ -120,13 +120,13 @@ def discover_datasets(raw_data_dir: Path) -> List[DatasetConfig]:
         return []
 
     configs = []
-    
+
     for item in sorted(raw_data_dir.iterdir()):
         if not item.is_dir():
             continue
-            
+
         dataset_name = item.name
-        
+
         # Heurística 1: ¿Es COCO? (Busca archivos _annotations.coco.json)
         coco_files = _coco_json_candidates(item, recursive=True)
         if coco_files:
@@ -136,7 +136,7 @@ def discover_datasets(raw_data_dir: Path) -> List[DatasetConfig]:
                 for s in item.iterdir()
                 if s.is_dir() and s.name in ("train", "test", "valid", "val")
             )
-            
+
             configs.append(
                 DatasetConfig(
                     name=dataset_name,
@@ -148,7 +148,7 @@ def discover_datasets(raw_data_dir: Path) -> List[DatasetConfig]:
                 )
             )
             continue
-            
+
         # Heurística YOLO: Busca data.yaml o dataset.yaml
         yolo_file = _find_file_early_exit(item, set(), {"data.yaml", "dataset.yaml"})
         if yolo_file:
@@ -161,7 +161,7 @@ def discover_datasets(raw_data_dir: Path) -> List[DatasetConfig]:
                 )
             )
             continue
-            
+
         # Heurística PASCAL VOC: Busca un archivo .xml
         voc_file = _find_file_early_exit(item, {".xml"})
         if voc_file:
@@ -173,7 +173,7 @@ def discover_datasets(raw_data_dir: Path) -> List[DatasetConfig]:
                 if child.is_dir() and child.name.lower() in ("jpegimages", "images", "original images"):
                     data_path = str(child.resolve())
                     break
-                    
+
             configs.append(
                 DatasetConfig(
                     name=dataset_name,
@@ -185,22 +185,22 @@ def discover_datasets(raw_data_dir: Path) -> List[DatasetConfig]:
                 )
             )
             continue
-            
+
         # Heurística Fallback: Clasificación de Imágenes (Carpetas)
         # Buscamos la primera imagen (hasta 5 niveles de profundidad) para deducir la ruta real de las clases
         image_file = _find_file_early_exit(item, {".jpg", ".jpeg", ".png", ".bmp", ".webp", ".tif", ".tiff"}, max_depth=5)
-        
+
         if image_file:
             # image_file.parent es la carpeta de la clase (ej. 'Anthracnose')
             # image_file.parent.parent es donde están todas las carpetas de clases
             base_dir = image_file.parent.parent
-            
+
             # Si el abuelo es una carpeta de split (train, val, test), entonces el bisabuelo es la raíz del dataset
             if base_dir.name.lower() in ("train", "test", "valid", "val"):
                 base_dir = base_dir.parent
-                
+
             splits = [s.name for s in base_dir.iterdir() if s.is_dir() and s.name.lower() in ("train", "test", "valid", "val")]
-            
+
             configs.append(
                 DatasetConfig(
                     name=dataset_name,
@@ -212,7 +212,7 @@ def discover_datasets(raw_data_dir: Path) -> List[DatasetConfig]:
             )
         else:
             logger.warning(f"No se detectaron imágenes en {item.name}, omitiendo dataset.")
-        
+
     return configs
 
 
@@ -380,7 +380,7 @@ def create_unified_dataset(
     errors: list[dict[str, str]] = []
 
     configs = discover_datasets(raw_data_dir)
-    
+
     if not configs:
         fo.delete_dataset(candidate_name)
         raise IngestionError(f"No se encontraron datasets para ingestar en {raw_data_dir}")
@@ -394,7 +394,7 @@ def create_unified_dataset(
             "format": config.dataset_type.__name__,
             "status": "pending",
         }
-        
+
         try:
             if config.dataset_type == fot.COCODetectionDataset:
                 if config.splits:
@@ -409,7 +409,7 @@ def create_unified_dataset(
                             strict=strict,
                         )
                         source_record.setdefault("metadata", []).append(metadata)
-                            
+
                         dataset.add_dir(
                             dataset_type=config.dataset_type,
                             data_path=str(split_path),
@@ -433,7 +433,7 @@ def create_unified_dataset(
                         label_field=config.label_field,
                         tags=[config.name],
                     )
-            
+
             elif config.dataset_type == fot.YOLOv5Dataset:
                 yaml_files = list(config.path.glob("*.yaml"))
                 yaml_path = None
@@ -445,7 +445,7 @@ def create_unified_dataset(
                     yaml_path = str(staged_yaml.resolve())
                     source_record["metadata"] = [metadata]
                     resolved_splits = list(metadata["splits"])
-                
+
                 if not yaml_path or not resolved_splits:
                     raise IngestionError(f"No se encontró un descriptor YOLO válido en {config.path}")
                 for split in resolved_splits:
@@ -457,7 +457,7 @@ def create_unified_dataset(
                         yaml_path=yaml_path,
                         split=split,
                     )
-                
+
             elif config.dataset_type == fot.VOCDetectionDataset:
                 kwargs = {
                     "dataset_dir": str(config.path),
@@ -485,25 +485,25 @@ def create_unified_dataset(
                     kwargs["data_path"] = data_map if data_map else config.data_path
                 if config.labels_path:
                     kwargs["labels_path"] = config.labels_path
-                    
+
                 dataset.add_dir(**kwargs)
-            
+
             elif config.dataset_type == fot.ImageClassificationDirectoryTree:
                 # Ingestión manual robusta para filtrar archivos basura (.docx, .txt, etc.)
                 valid_exts = {".jpg", ".jpeg", ".png", ".bmp", ".webp", ".tif", ".tiff"}
                 samples = []
-                
+
                 splits_to_process = config.splits if config.splits else [None]
-                
+
                 for split in splits_to_process:
                     split_path = config.path / split if split else config.path
                     if not split_path.exists():
                         continue
-                        
+
                     for cls_dir in split_path.iterdir():
                         if not cls_dir.is_dir():
                             continue
-                            
+
                         label = cls_dir.name
                         for img_path in cls_dir.iterdir():
                             if img_path.is_file() and img_path.suffix.lower() in valid_exts:
@@ -514,7 +514,7 @@ def create_unified_dataset(
                                 else:
                                     sample.tags.append(config.name)
                                 samples.append(sample)
-                                
+
                 if samples:
                     dataset.add_samples(samples)
                 else:
@@ -594,9 +594,9 @@ def main() -> None:
         action="store_true",
         help="Promueve fuentes válidas aunque otras fallen; desactivado por defecto.",
     )
-    
+
     args = parser.parse_args()
-    
+
     raw_path = Path(args.raw_dir)
     unified_dataset = create_unified_dataset(
         dataset_name=args.dataset_name,
@@ -604,7 +604,7 @@ def main() -> None:
         staging_dir=Path(args.staging_dir) if args.staging_dir else None,
         strict=not args.allow_partial,
     )
-    
+
     print("\nResumen del dataset:")
     print(unified_dataset)
     print(f"\nPara visualizar el dataset, corre:\nmake app DATASET=\"{args.dataset_name}\"")

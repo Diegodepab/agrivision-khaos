@@ -22,7 +22,7 @@ present in that split (to keep ``names`` stable per split).
 from __future__ import annotations
 
 import json
-from dataclasses import dataclass, field
+from dataclasses import dataclass
 from pathlib import Path
 from typing import Any, Iterable
 
@@ -32,7 +32,6 @@ from agrivision_khaos.exports.labels_csv import (
     infer_condition,
     write_labels_csv,
 )
-from agrivision_khaos.canonical import sample_field, slugify
 
 SPLITS = ("train", "val", "test")
 

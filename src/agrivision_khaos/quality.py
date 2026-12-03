@@ -328,13 +328,13 @@ def compute_blur(image_bgr: np.ndarray, mask: np.ndarray | None = None) -> dict[
     """
     gray = cv2.cvtColor(image_bgr, cv2.COLOR_BGR2GRAY)
     laplacian = cv2.Laplacian(gray, cv2.CV_64F)
-    
+
     if mask is not None and np.any(mask > 0):
         mean, stddev = cv2.meanStdDev(laplacian, mask=mask)
         variance = float(stddev[0][0] ** 2)
     else:
         variance = float(laplacian.var())
-        
+
     return {"blur_variance": variance}
 
 
@@ -604,7 +604,7 @@ def process_image(
                     box_blurs.append(compute_blur(crop, crop_mask)["blur_variance"])
                 else:
                     box_blurs.append(0.0)
-                    
+
         return sample_id, metrics, box_blurs
 
     except Exception as exc:
@@ -742,12 +742,12 @@ def compute_dataset_quality(
     logger.info("Precargando IDs y rutas para evitar timeouts de MongoDB...")
     sample_ids = dataset.values("id")
     filepaths = dataset.values("filepath")
-    
+
     if dataset.has_sample_field("ground_truth_detections"):
         bboxes_list = dataset.values("ground_truth_detections.detections.bounding_box")
     else:
         bboxes_list = [None] * total_samples
-        
+
     tasks = zip(
         sample_ids,
         filepaths,
@@ -757,8 +757,8 @@ def compute_dataset_quality(
     )
 
     ocr_engine = OcrEngine(
-        enabled=enable_ocr, 
-        min_confidence=ocr_confidence, 
+        enabled=enable_ocr,
+        min_confidence=ocr_confidence,
         max_workers=ocr_workers,
         timeout_seconds=ocr_timeout_seconds,
     )

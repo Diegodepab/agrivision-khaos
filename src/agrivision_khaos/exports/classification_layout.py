@@ -22,13 +22,13 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import Any, Iterable
 
+from agrivision_khaos.canonical import slugify
 from agrivision_khaos.export_assets import link_export_asset
 from agrivision_khaos.exports.labels_csv import (
     LabelRecord,
     infer_condition,
     write_labels_csv,
 )
-from agrivision_khaos.canonical import sample_field, slugify
 
 
 @dataclass(frozen=True)

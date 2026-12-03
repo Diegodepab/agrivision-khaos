@@ -36,3 +36,14 @@ def sample_field(sample: Any, field_name: str, default: Any = None) -> Any:
     except (KeyError, Exception):
         return default
     return default if value is None else value
+
+
+def format_report_value(value: object) -> str:
+    if value is None or value == "":
+        return "n/a"
+    if isinstance(value, bool):
+        return "sí" if value else "no"
+    if isinstance(value, float):
+        return f"{value:.2f}"
+    return str(value)
+

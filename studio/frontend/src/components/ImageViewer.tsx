@@ -1,4 +1,3 @@
-import { useTranslation } from 'react-i18next'
 import { SampleDetail } from '../lib/api'
 
 interface Props {
@@ -6,8 +5,6 @@ interface Props {
 }
 
 export default function ImageViewer({ sample }: Props) {
-  const { t } = useTranslation()
-
   const hasDetections = sample.task_type.includes('detection') && sample.detections.length > 0
 
   return (

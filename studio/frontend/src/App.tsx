@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react'
 import { useTranslation } from 'react-i18next'
-import { api } from './lib/api'
+import { api, SampleDetail } from './lib/api'
 import { useTheme } from './hooks/useTheme'
 import { useToast } from './hooks/useToast'
 import { useDataset, Filters } from './hooks/useDataset'
@@ -18,11 +18,23 @@ export default function App() {
   const [selectedDataset, setSelectedDataset] = useState<string | null>(null)
   const [selectedSample, setSelectedSample] = useState<string | null>(null)
   const [filters, setFilters] = useState<Filters>({})
-  const { summary, samples, loading, refresh, loadSamples } = useDataset(selectedDataset)
+  const [detail, setDetail] = useState<SampleDetail | null>(null)
+  const { summary, samples, loading, loadSamples } = useDataset(selectedDataset)
 
   useEffect(() => {
     api.listDatasets().then(setDatasets).catch((e) => push(String(e), 'error'))
   }, [push])
+
+  // Load full detail for the selected sample (drives the image viewer).
+  useEffect(() => {
+    if (!selectedDataset || !selectedSample) {
+      setDetail(null)
+      return
+    }
+    api.sampleDetail(selectedDataset, selectedSample)
+      .then(setDetail)
+      .catch((e) => push(String(e), 'error'))
+  }, [selectedDataset, selectedSample, push])
 
   const onFilterChange = (next: Filters) => {
     setFilters(next)
@@ -35,6 +47,7 @@ export default function App() {
       await api.setCuration(selectedDataset, selectedSample, status)
       push(t(`toast.${status === 'kept' ? 'kept' : status === 'removed' ? 'removed' : 'reviewed'}`), 'success')
       await loadSamples(filters)
+      setDetail(await api.sampleDetail(selectedDataset, selectedSample))
     } catch (e) {
       push(String(e), 'error')
     }
@@ -64,13 +77,15 @@ export default function App() {
         {selectedDataset ? (
           <>
             <Toolbar filters={filters} onChange={onFilterChange} />
-            <SampleGrid
-              samples={samples?.items ?? []}
-              loading={loading}
-              selected={selectedSample}
-              onSelect={setSelectedSample}
-              onCuration={onCuration}
-            />
+            {detail && <ImageViewer sample={detail} />}
+            <div style={{ marginTop: 24 }}>
+              <SampleGrid
+                samples={samples?.items ?? []}
+                loading={loading}
+                selected={selectedSample}
+                onSelect={setSelectedSample}
+              />
+            </div>
           </>
         ) : (
           <div style={{ textAlign: 'center', marginTop: 80, color: 'var(--color-text-muted)' }}>
@@ -102,3 +117,4 @@ export default function App() {
     </div>
   )
 }
+

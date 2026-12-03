@@ -1,7 +1,8 @@
 import { useCallback, useEffect, useState } from 'react'
-import { api, DatasetSummary, PageResponse, SampleSummary } from '../lib/api'
+import { api, DatasetSummary, PageResponse } from '../lib/api'
 
 export interface Filters {
+  [key: string]: string | number | undefined
   split?: string
   task_type?: string
   status?: string

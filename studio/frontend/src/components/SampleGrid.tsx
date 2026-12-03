@@ -6,10 +6,9 @@ interface Props {
   loading: boolean
   selected: string | null
   onSelect: (id: string) => void
-  onCuration: (status: 'kept' | 'review' | 'removed') => void
 }
 
-export default function SampleGrid({ samples, loading, selected, onSelect, onCuration }: Props) {
+export default function SampleGrid({ samples, loading, selected, onSelect }: Props) {
   const { t } = useTranslation()
 
   if (loading) return <p style={{ color: 'var(--color-text-muted)' }}>{t('loading')}</p>

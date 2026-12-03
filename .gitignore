@@ -24,8 +24,6 @@ var/
 *.egg
 
 # PyInstaller
-#  Usually these files are written by a python script from a template
-#  before PyInstaller builds the exe, so as to inject date/other infos into it.
 *.manifest
 *.spec
 
@@ -58,21 +56,17 @@ target/
 
 # DotEnv configuration
 .env
+.env.*
+!.env.example
 
 # Database
 *.db
 *.rdb
 
-# Pycharm
+# IDE / editor
 .idea
-
-# VS Code
 .vscode/
-
-# Spyder
 .spyproject/
-
-# Jupyter NB Checkpoints
 .ipynb_checkpoints/
 
 # exclude data from source control by default
@@ -84,7 +78,6 @@ data/raw/*
 # exclude reports from source control by default
 reports/*
 
-
 # Mac OS-specific storage files
 .DS_Store
 
@@ -92,5 +85,30 @@ reports/*
 *.swp
 *.swo
 
-# Mypy cache
+# Mypy / Ruff / Pytest caches
 .mypy_cache/
+.ruff_cache/
+.pytest_cache/
+
+# Studio (web panel) - frontend build & tooling
+studio/frontend/node_modules/
+studio/frontend/dist/
+studio/frontend/.vite/
+studio/frontend/coverage/
+studio/frontend/*.tsbuildinfo
+studio/frontend/.env.local
+studio/frontend/.env.*.local
+
+# Studio backend: local venv & caches
+studio/backend/.venv/
+studio/backend/.pytest_cache/
+studio/backend/.ruff_cache/
+
+# Agent ephemeral state (template convention)
+.agents/current_state.md
+.agents/state_history.jsonl
+.agents/verification_evidence.json
+.agents/REPO_MAP.md
+.agents/arch_graph.json
+.agents/SKILL_PROPOSALS.md
+.agents/radar_seen.json

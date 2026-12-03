@@ -1,4 +1,4 @@
-.PHONY: help mock dry-run preflight models gpu-build setup quality deduplicate pipeline balance app export sync-reviews bundle release fix-perms docs clean
+.PHONY: help mock dry-run preflight models gpu-build setup quality deduplicate pipeline balance app export sync-reviews bundle release fix-perms docs clean lint test test-integration smoke verify studio-verify studio studio-backend-up studio-backend-down
 
 -include .env
 
@@ -7,6 +7,7 @@
 #################################################################################
 DOCKER_CMD = docker compose run --rm fiftyone uv run --no-sync
 FIFTYONE_PORT ?= 5151
+STUDIO_PORT ?= 8321
 WORKERS ?= $(shell cpus=$$(nproc 2>/dev/null || getconf _NPROCESSORS_ONLN 2>/dev/null || echo 4); awk -v cpus="$$cpus" 'BEGIN {w=cpus-2; print (w>1?w:1)}')
 DATASET ?= agrivision-dataset
 RAW_DIR ?= /datasets/raw
@@ -192,6 +193,47 @@ clean:
 	docker compose down -v
 	find . -type f -name "*.py[co]" -delete
 	find . -type d -name "__pycache__" -delete
+
+## Lint local (ruff) sobre la librería Python
+lint:
+	uv run ruff check --select E4,E7,E9,F,I,W src tests
+
+## Tests unitarios (no requieren Docker ni MongoDB)
+test:
+	uv run python -m unittest -v
+
+## Tests de integración (requiere Mongo; se usa en CI)
+test-integration:
+	AGRIVISION_RUN_INTEGRATION=1 FIFTYONE_DATABASE_URI=mongodb://localhost:27017 \
+		uv run python -m unittest -v tests.test_integration_pipeline tests.test_augmentation_integration tests.test_export_integration
+
+## Smoke test: generador sintético + dry-run + preflight (sin Docker)
+smoke:
+	uv run agrivision-mock --output-dir /tmp/agrivision-mock --samples-per-format 2
+	uv run agrivision-pipeline --dataset ci-mock --raw-dir /tmp/agrivision-mock --dry-run --dry-run-report /tmp/agrivision-dry-run.json
+	uv run agrivision-preflight --raw-dir /tmp/agrivision-mock --output-dir /tmp/agrivision-output --cache-dir /tmp/agrivision-cache --minimum-free-gb 0 --report /tmp/agrivision-preflight.json
+
+## Puerta de verificación: lint + tests unitarios + smoke (sin Docker)
+verify: lint test smoke
+	@echo "[green]All local checks passed.[/green]"
+
+## Verificación del Studio (frontend): requiere node/pnpm
+studio-verify:
+	@cd studio/frontend && pnpm install --frozen-lockfile && pnpm run lint && pnpm run typecheck && pnpm run test && pnpm run build
+
+## Levanta el Studio (panel web) en el contenedor
+studio:
+	@echo "Levantando AgriVision Studio (panel web)..."
+	$(MAKE) studio-backend-up
+	@echo "Studio disponible en: http://localhost:$(STUDIO_PORT)"
+
+## Sub-servicio: backend del Studio (FastAPI + FiftyOne)
+studio-backend-up:
+	docker compose up -d studio-backend
+
+## Sub-servicio: detener el backend del Studio
+studio-backend-down:
+	docker compose down studio-backend
 
 #################################################################################
 # Self Documenting Commands                                                     #

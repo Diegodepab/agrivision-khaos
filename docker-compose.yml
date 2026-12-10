@@ -49,11 +49,16 @@ services:
       - mongo
     environment:
       - FIFTYONE_DATABASE_URI=mongodb://mongo:27017/
+      - AGRIVISION_STUDIO_EXPORT_ROOT=/datasets/studio-exports
+      - AGRIVISION_STUDIO_THUMB_ROOT=/datasets/studio-thumbs
     ports:
       - "${STUDIO_BIND_ADDRESS:-127.0.0.1}:${STUDIO_PORT:-8321}:8321"
     volumes:
       - "${RAW_DATA_HOST_PATH:-./data/raw}:/datasets/raw:ro"
       - "${PROCESSED_DATA_HOST_PATH:-./data/processed}:/datasets/processed:ro"
+      # Durable locations for the Studio export bundles and thumbnail cache.
+      - "${STUDIO_EXPORT_HOST_PATH:-./data/studio-exports}:/datasets/studio-exports"
+      - "${STUDIO_THUMBS_HOST_PATH:-./data/studio-thumbs}:/datasets/studio-thumbs"
     command:
       - uv
       - run

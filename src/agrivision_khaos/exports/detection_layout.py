@@ -49,19 +49,24 @@ class DetectionBox:
 
 @dataclass(frozen=True)
 class DetectionRow:
-    """One row of the detection layout."""
+    """One row of the detection layout.
+
+    ``boxes`` is populated by the caller from the FiftyOne snapshot (see
+    ``pipeline._populate_detection_boxes``); the dataclass itself carries
+    no FiftyOne dependency.
+    """
 
     sample_id: str
     filename: str
     split: str
     normalized_labels: tuple[str, ...]
-    boxes: tuple[DetectionBox, ...]
-    task_type: str
-    source_dataset: str
-    source_url: str
-    source_path: str
-    asset_sha256: str
-    size_bytes: int
+    boxes: tuple[DetectionBox, ...] = ()
+    task_type: str = "detection"
+    source_dataset: str = ""
+    source_url: str = ""
+    source_path: str = ""
+    asset_sha256: str = ""
+    size_bytes: int = 0
 
 
 def _row_to_label_record(row: DetectionRow) -> LabelRecord:

@@ -9,6 +9,7 @@ import Toolbar from './components/Toolbar'
 import SampleGrid from './components/SampleGrid'
 import ImageViewer from './components/ImageViewer'
 import Inspector from './components/Inspector'
+import ExportPanel from './components/ExportPanel'
 
 export default function App() {
   const { t } = useTranslation()
@@ -19,6 +20,7 @@ export default function App() {
   const [selectedSample, setSelectedSample] = useState<string | null>(null)
   const [filters, setFilters] = useState<Filters>({})
   const [detail, setDetail] = useState<SampleDetail | null>(null)
+  const [view, setView] = useState<'browse' | 'export'>('browse')
   const { summary, samples, loading, loadSamples } = useDataset(selectedDataset)
 
   useEffect(() => {
@@ -59,6 +61,24 @@ export default function App() {
         <h1 style={{ fontSize: 18, fontWeight: 700 }}>{t('app.title')}</h1>
         <span style={{ fontSize: 12, color: 'var(--color-text-muted)' }}>{t('app.subtitle')}</span>
         <div style={{ flex: 1 }} />
+        {selectedDataset && (
+          <nav style={{ display: 'flex', gap: 4, marginRight: 12 }}>
+            <button
+              className={`btn btn-ghost ${view === 'browse' ? 'active' : ''}`}
+              style={view === 'browse' ? { background: 'var(--color-bg)' } : undefined}
+              onClick={() => setView('browse')}
+            >
+              {t('nav.datasets')}
+            </button>
+            <button
+              className={`btn btn-ghost ${view === 'export' ? 'active' : ''}`}
+              style={view === 'export' ? { background: 'var(--color-bg)' } : undefined}
+              onClick={() => setView('export')}
+            >
+              {t('nav.export')}
+            </button>
+          </nav>
+        )}
         <button className="theme-toggle" onClick={toggle} title={t(`theme.${theme}`)}>
           {theme === 'light' ? '🌙' : '☀️'}
         </button>
@@ -75,18 +95,23 @@ export default function App() {
 
       <main className="app-main">
         {selectedDataset ? (
-          <>
-            <Toolbar filters={filters} onChange={onFilterChange} />
-            {detail && <ImageViewer sample={detail} />}
-            <div style={{ marginTop: 24 }}>
-              <SampleGrid
-                samples={samples?.items ?? []}
-                loading={loading}
-                selected={selectedSample}
-                onSelect={setSelectedSample}
-              />
-            </div>
-          </>
+          view === 'export' ? (
+            <ExportPanel datasetName={selectedDataset} onToast={push} />
+          ) : (
+            <>
+              <Toolbar filters={filters} onChange={onFilterChange} />
+              {detail && <ImageViewer sample={detail} />}
+              <div style={{ marginTop: 24 }}>
+                <SampleGrid
+                  samples={samples?.items ?? []}
+                  loading={loading}
+                  selected={selectedSample}
+                  datasetName={selectedDataset}
+                  onSelect={setSelectedSample}
+                />
+              </div>
+            </>
+          )
         ) : (
           <div style={{ textAlign: 'center', marginTop: 80, color: 'var(--color-text-muted)' }}>
             <p style={{ fontSize: 48 }}>🌿</p>

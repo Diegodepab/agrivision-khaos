@@ -39,13 +39,13 @@ class ClassificationRow:
     filename: str
     split: str
     normalized_label: str
-    task_type: str
-    source_dataset: str
-    source_url: str
-    source_path: str
-    asset_sha256: str
-    size_bytes: int
-    source_label: str
+    task_type: str = "classification"
+    source_dataset: str = ""
+    source_url: str = ""
+    source_path: str = ""
+    asset_sha256: str = ""
+    size_bytes: int = 0
+    source_label: str = ""
 
 
 def _row_to_label_record(row: ClassificationRow) -> LabelRecord:

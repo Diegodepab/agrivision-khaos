@@ -18,10 +18,13 @@ from fastapi.responses import FileResponse
 from agrivision_khaos.canonical import sample_field
 from studio.backend.app.converters import to_detail, to_summary
 from studio.backend.app.deps import _ensure_config, get_dataset, get_db_uri
+from studio.backend.app.exporting import ExportError, get_job, start_export
 from studio.backend.app.schemas import (
     ClassReorder,
     DatasetSummary,
     ExportPreview,
+    ExportRequest,
+    ExportResult,
     HealthResponse,
     LabelUpdate,
     MutationResult,
@@ -174,6 +177,50 @@ def export_preview(name: str, layout: str = "unified") -> ExportPreview:
         detection_images=det_count,
         labels_csv_preview=preview_rows,
         class_counts=dict(sorted(label_counts.items())),
+    )
+
+
+@app.post("/api/datasets/{name}/export", response_model=ExportResult, status_code=202)
+def export_dataset(name: str, payload: ExportRequest) -> ExportResult:
+    """Export the dataset (kept samples only) as an AgriFed-compatible bundle.
+
+    Runs asynchronously: poll ``GET /api/datasets/{name}/export-jobs/{id}``
+    for completion. The bundle lands under ``payload.target_dir`` or the
+    backend's ``AGRIVISION_STUDIO_EXPORT_ROOT``.
+    """
+    ds = get_dataset(name)
+    try:
+        job = start_export(ds, payload.layout, payload.target_dir)
+    except ExportError as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from exc
+    return _export_result(job)
+
+
+@app.get("/api/datasets/{name}/export-jobs/{job_id}", response_model=ExportResult)
+def export_job_status(name: str, job_id: str) -> ExportResult:
+    """Poll the state of an export job started via POST .../export."""
+    job = get_job(job_id)
+    if job is None or job.dataset != name:
+        raise HTTPException(status_code=404, detail=f"Export job '{job_id}' not found")
+    return _export_result(job)
+
+
+def _export_result(job) -> ExportResult:
+    result = job.result or {}
+    return ExportResult(
+        id=job.id,
+        dataset=job.dataset,
+        layout=job.layout,
+        status=job.status,  # type: ignore[arg-type]
+        target_dir=job.target_dir,
+        created_at=job.created_at,
+        finished_at=job.finished_at,
+        error=job.error,
+        export_dir=result.get("export_dir"),
+        checksum=result.get("checksum"),
+        classification_images=int(result.get("classification_images", 0)),
+        detection_images=int(result.get("detection_images", 0)),
+        skipped=int(result.get("skipped", 0)),
     )
 
 

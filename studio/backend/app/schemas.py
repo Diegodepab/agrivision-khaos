@@ -144,6 +144,31 @@ class ExportPreview(BaseModel):
     class_counts: dict[str, int] = Field(default_factory=dict)
 
 
+class ExportRequest(BaseModel):
+    """Payload for POST /datasets/{name}/export."""
+
+    layout: str = "unified"
+    target_dir: str | None = None
+
+
+class ExportResult(BaseModel):
+    """Response for a finished export job."""
+
+    id: str
+    dataset: str
+    layout: str
+    status: Literal["running", "completed", "failed"]
+    target_dir: str
+    created_at: str
+    finished_at: str | None = None
+    error: str | None = None
+    export_dir: str | None = None
+    checksum: str | None = None
+    classification_images: int = 0
+    detection_images: int = 0
+    skipped: int = 0
+
+
 class HealthResponse(BaseModel):
     status: str
     version: str

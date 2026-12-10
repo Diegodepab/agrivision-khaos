@@ -2512,7 +2512,7 @@ def _execute_pipeline(
             balance_classes=getattr(args, "balance_classes", False),
             balance_target=getattr(args, "balance_target", "median"),
             cache_dir=cache_dir,
-            layout=args.layout,
+            layout=getattr(args, "layout", "unified"),
         )
         export_errors = {
             key: value for key, value in exports.items() if key.endswith("_error")

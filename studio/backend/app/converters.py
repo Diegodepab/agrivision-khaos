@@ -6,7 +6,7 @@ from typing import Any
 
 import fiftyone as fo
 
-from agrivision_khaos.canonical import sample_field
+from agrivision_khaos.canonical import assigned_split, sample_field
 from studio.backend.app.schemas import (
     CurationState,
     DetectionBox,
@@ -59,10 +59,8 @@ def _detections(sample: fo.Sample) -> list[DetectionBox]:
 
 
 def _assigned_split(sample: fo.Sample) -> str:
-    for tag in sample.tags or []:
-        if tag in {"train", "val", "test"}:
-            return tag
-    return "train"
+    split = assigned_split(sample)
+    return split if split else "train"
 
 
 def to_summary(sample: fo.Sample, base_url: str = "", dataset_name: str = "") -> SampleSummary:

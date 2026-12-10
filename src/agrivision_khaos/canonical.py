@@ -38,6 +38,18 @@ def sample_field(sample: Any, field_name: str, default: Any = None) -> Any:
     return default if value is None else value
 
 
+def assigned_split(sample: Any) -> str | None:
+    """The unique ``train``/``val``/``test`` tag of a sample, if any.
+
+    Mirrors the pipeline's export rule: a sample without a split tag is
+    not exported (the pipeline raises on such samples).
+    """
+    for tag in sample.tags or []:
+        if tag in {"train", "val", "test"}:
+            return str(tag)
+    return None
+
+
 def format_report_value(value: object) -> str:
     if value is None or value == "":
         return "n/a"

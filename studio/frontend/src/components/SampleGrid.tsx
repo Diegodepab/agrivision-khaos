@@ -5,10 +5,11 @@ interface Props {
   samples: SampleSummary[]
   loading: boolean
   selected: string | null
+  datasetName: string | null
   onSelect: (id: string) => void
 }
 
-export default function SampleGrid({ samples, loading, selected, onSelect }: Props) {
+export default function SampleGrid({ samples, loading, selected, datasetName, onSelect }: Props) {
   const { t } = useTranslation()
 
   if (loading) return <p style={{ color: 'var(--color-text-muted)' }}>{t('loading')}</p>
@@ -23,7 +24,7 @@ export default function SampleGrid({ samples, loading, selected, onSelect }: Pro
           onClick={() => onSelect(sample.id)}
         >
           <img
-            src={`/api/datasets/${encodeURIComponent(sample.id)}/samples/${encodeURIComponent(sample.id)}/thumbnail`}
+            src={`/api/datasets/${encodeURIComponent(datasetName ?? '')}/samples/${encodeURIComponent(sample.id)}/thumbnail`}
             alt={sample.normalized_label}
             loading="lazy"
             onError={(e) => { (e.target as HTMLImageElement).style.display = 'none' }}

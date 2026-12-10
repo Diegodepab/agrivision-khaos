@@ -20,6 +20,7 @@ from agrivision_khaos.exports.detection_layout import (
     DetectionRow,
     export_detection_layout,
 )
+from agrivision_khaos.exports.labels_csv import LabelRecord, write_labels_csv
 
 
 def export_unified_layout(
@@ -32,9 +33,12 @@ def export_unified_layout(
 ) -> dict[str, str]:
     """Compose both layouts in the same bundle.
 
-    Returns a merged dict of written artifacts. If neither layout has
-    rows, an empty ``annotations/labels.csv`` is still written so the
-    bundle has the expected entry point.
+    The two layouts share a single ``annotations/labels.csv``: the
+    classification writer creates it and the detection writer would
+    overwrite it, so the combined rows are written once, here, after both
+    trees are materialized. If neither layout has rows, an empty
+    ``annotations/labels.csv`` is still written so the bundle has the
+    expected entry point.
     """
     classification_rows = list(classification_rows)
     detection_rows = list(detection_rows)
@@ -53,11 +57,10 @@ def export_unified_layout(
             )
         )
 
-    # If neither layout wrote a labels.csv, write an empty one so the
-    # AgriFed contract is always satisfied.
-    labels_csv = export_dir / "annotations" / "labels.csv"
-    if not labels_csv.exists():
-        _write_empty_labels_csv(labels_csv)
+    # Single source of truth for the combined CSV (AgriFed contract).
+    records = [_classification_record(r) for r in classification_rows]
+    records.extend(_detection_record(r) for r in detection_rows)
+    write_labels_csv(export_dir / "annotations" / "labels.csv", records)
 
     summary.setdefault("export", {})
     summary["export"]["unified_layout"] = {
@@ -67,12 +70,13 @@ def export_unified_layout(
     return artifacts
 
 
-def _write_empty_labels_csv(path: Path) -> None:
-    import csv
+def _classification_record(row: ClassificationRow) -> LabelRecord:
+    from agrivision_khaos.exports.classification_layout import _row_to_label_record
 
-    from agrivision_khaos.exports.labels_csv import LABELS_CSV_COLUMNS
+    return _row_to_label_record(row)
 
-    path.parent.mkdir(parents=True, exist_ok=True)
-    with path.open("w", newline="", encoding="utf-8") as handle:
-        writer = csv.DictWriter(handle, fieldnames=LABELS_CSV_COLUMNS)
-        writer.writeheader()
+
+def _detection_record(row: DetectionRow) -> LabelRecord:
+    from agrivision_khaos.exports.detection_layout import _row_to_label_record
+
+    return _row_to_label_record(row)

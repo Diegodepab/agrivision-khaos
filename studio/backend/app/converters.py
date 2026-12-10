@@ -65,7 +65,7 @@ def _assigned_split(sample: fo.Sample) -> str:
     return "train"
 
 
-def to_summary(sample: fo.Sample, base_url: str = "") -> SampleSummary:
+def to_summary(sample: fo.Sample, base_url: str = "", dataset_name: str = "") -> SampleSummary:
     return SampleSummary(
         id=sample.id,
         filepath=str(sample.filepath or ""),
@@ -76,7 +76,11 @@ def to_summary(sample: fo.Sample, base_url: str = "") -> SampleSummary:
         curation_status=_curation_state(sample).status,
         source_dataset=str(sample_field(sample, "source_dataset", "") or ""),
         source_label=str(sample_field(sample, "source_label", "") or ""),
-        thumbnail_url=(f"{base_url}/samples/{sample.id}/thumbnail" if base_url else None),
+        thumbnail_url=(
+            f"{base_url}/api/datasets/{dataset_name}/samples/{sample.id}/thumbnail"
+            if base_url
+            else None
+        ),
         blur_variance=_maybe_float(sample_field(sample, "blur_variance")),
         brightness=_maybe_float(sample_field(sample, "brightness")),
         ocr_watermark_detected=_maybe_bool(sample_field(sample, "ocr_watermark_detected")),
@@ -84,7 +88,7 @@ def to_summary(sample: fo.Sample, base_url: str = "") -> SampleSummary:
     )
 
 
-def to_detail(sample: fo.Sample, base_url: str = "") -> SampleDetail:
+def to_detail(sample: fo.Sample, base_url: str = "", dataset_name: str = "") -> SampleDetail:
     curation = _curation_state(sample)
     annotations: dict[str, Any] = {}
     classification = sample_field(sample, "ground_truth_classification")
@@ -125,8 +129,16 @@ def to_detail(sample: fo.Sample, base_url: str = "") -> SampleDetail:
         annotations=annotations,
         detections=_detections(sample),
         quality=quality,
-        thumbnail_url=(f"{base_url}/samples/{sample.id}/thumbnail" if base_url else None),
-        image_url=f"{base_url}/samples/{sample.id}/image" if base_url else None,
+        thumbnail_url=(
+            f"{base_url}/api/datasets/{dataset_name}/samples/{sample.id}/thumbnail"
+            if base_url
+            else None
+        ),
+        image_url=(
+            f"{base_url}/api/datasets/{dataset_name}/samples/{sample.id}/image"
+            if base_url
+            else None
+        ),
     )
 
 

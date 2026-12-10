@@ -15,8 +15,9 @@ from fastapi import FastAPI, HTTPException, Query
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import FileResponse
 
+from agrivision_khaos.canonical import sample_field
 from studio.backend.app.converters import to_detail, to_summary
-from studio.backend.app.deps import get_dataset, get_db
+from studio.backend.app.deps import _ensure_config, get_dataset, get_db_uri
 from studio.backend.app.schemas import (
     ClassReorder,
     DatasetSummary,
@@ -47,12 +48,12 @@ app.add_middleware(
 # --------------------------------------------------------------------------
 @app.get("/api/health", response_model=HealthResponse)
 def health() -> HealthResponse:
-    db = get_db()
-    names = list(fo.list_datasets(database=db))
+    _ensure_config()
+    names = list(fo.list_datasets())
     return HealthResponse(
         status="ok",
         version="0.1.0",
-        database=str(fo.config.mongodb_uri),
+        database=get_db_uri(),
         datasets=len(names),
     )
 
@@ -61,12 +62,13 @@ def health() -> HealthResponse:
 # Datasets
 # --------------------------------------------------------------------------
 @app.get("/api/datasets")
-def list_datasets(db=fo.Database) -> list[str]:
-    return list(fo.list_datasets(database=get_db()))
+def list_datasets() -> list[str]:
+    _ensure_config()
+    return list(fo.list_datasets())
 
 
 @app.get("/api/datasets/{name}", response_model=DatasetSummary)
-def dataset_summary(name: str, dataset=fo.load_dataset) -> DatasetSummary:
+def dataset_summary(name: str) -> DatasetSummary:
     ds = get_dataset(name)
     kept = review = removed = 0
     splits: Counter = Counter()
@@ -74,8 +76,8 @@ def dataset_summary(name: str, dataset=fo.load_dataset) -> DatasetSummary:
     task_types: Counter = Counter()
     sources: Counter = Counter()
     for sample in ds:
-        curation = sample.get("curation") or {}
-        status = curation.get("status", "review")
+        curation = sample_field(sample, "curation")
+        status = str(getattr(curation, "status", "") or "review")
         if status == "kept":
             kept += 1
         elif status == "removed":
@@ -86,11 +88,11 @@ def dataset_summary(name: str, dataset=fo.load_dataset) -> DatasetSummary:
             if tag in {"train", "val", "test"}:
                 splits[tag] += 1
                 break
-        labels = sample.get("normalized_labels") or []
+        labels = sample_field(sample, "normalized_labels") or []
         for label in labels:
             classes[label] += 1
-        task_types[str(sample.get("task_type", "unlabeled"))] += 1
-        src = str(sample.get("source_dataset", "") or "")
+        task_types[str(sample_field(sample, "task_type", "unlabeled"))] += 1
+        src = str(sample_field(sample, "source_dataset", "") or "")
         if src:
             sources[src] += 1
     return DatasetSummary(
@@ -107,7 +109,7 @@ def dataset_summary(name: str, dataset=fo.load_dataset) -> DatasetSummary:
 
 
 @app.post("/api/datasets/{name}/reorder-classes")
-def reorder_classes(name: str, payload: ClassReorder, dataset=fo.load_dataset) -> dict:
+def reorder_classes(name: str, payload: ClassReorder) -> dict:
     """Rename classes and persist the new order. The order is recorded in
     the dataset metadata so exporters can honour it."""
     ds = get_dataset(name)
@@ -123,29 +125,29 @@ def reorder_classes(name: str, payload: ClassReorder, dataset=fo.load_dataset) -
     # Apply renames to every sample.
     if payload.new_names:
         for sample in ds.iter_samples(autosave=True):
-            old = str(sample.get("normalized_label", "") or "")
+            old = str(sample_field(sample, "normalized_label", "") or "")
             if old in payload.new_names:
                 sample["normalized_label"] = payload.new_names[old]
-            labels = list(sample.get("normalized_labels", []) or [])
+            labels = list(sample_field(sample, "normalized_labels", []) or [])
             labels = [payload.new_names.get(label, label) for label in labels]
             sample["normalized_labels"] = labels
     return {"ok": True, "order": meta, "renamed": payload.new_names}
 
 
 @app.get("/api/datasets/{name}/export-preview", response_model=ExportPreview)
-def export_preview(name: str, layout: str = "unified", dataset=fo.load_dataset) -> ExportPreview:
+def export_preview(name: str, layout: str = "unified") -> ExportPreview:
     ds = get_dataset(name)
     kept_view = ds.match(fo.ViewField("curation.status") == "kept")
     cls_count = det_count = 0
     label_counts: Counter = Counter()
     preview_rows: list[dict] = []
     for sample in kept_view:
-        task = str(sample.get("task_type", "") or "").lower()
+        task = str(sample_field(sample, "task_type", "") or "").lower()
         split = next((t for t in sample.tags or [] if t in {"train", "val", "test"}), "train")
         filename = Path(sample.filepath or "").name
         if "classification" in task:
             cls_count += 1
-            label = str(sample.get("normalized_label", "") or "")
+            label = str(sample_field(sample, "normalized_label", "") or "")
             label_counts[label] += 1
             if len(preview_rows) < 100:
                 preview_rows.append({
@@ -156,7 +158,7 @@ def export_preview(name: str, layout: str = "unified", dataset=fo.load_dataset) 
                 })
         if "detection" in task:
             det_count += 1
-            labels = sample.get("normalized_labels") or []
+            labels = sample_field(sample, "normalized_labels") or []
             for label in labels:
                 label_counts[str(label)] += 1
             if len(preview_rows) < 100:
@@ -205,7 +207,7 @@ def list_samples(
     if search:
         view = view.match(fo.ViewField("source_label").like(f"%{search}%"))
     total = len(view)
-    items = [to_summary(s, base_url="") for s in view.skip((page - 1) * page_size).limit(page_size)]
+    items = [to_summary(s, dataset_name=name) for s in view.skip((page - 1) * page_size).limit(page_size)]
     return PageResponse(items=items, page=page, page_size=page_size, total=total)
 
 
@@ -216,7 +218,7 @@ def sample_detail(name: str, sample_id: str) -> SampleDetail:
         sample = ds[sample_id]
     except (KeyError, Exception):
         raise HTTPException(status_code=404, detail=f"Sample {sample_id} not found")
-    return to_detail(sample, base_url="")
+    return to_detail(sample, dataset_name=name)
 
 
 @app.patch("/api/datasets/{name}/samples/{sample_id}", response_model=MutationResult)
@@ -229,7 +231,7 @@ def update_curation(
         sample = ds[sample_id]
     except (KeyError, Exception):
         raise HTTPException(status_code=404, detail=f"Sample {sample_id} not found")
-    curation = sample.get("curation") or fo.DynamicEmbeddedDocument()
+    curation = sample_field(sample, "curation") or fo.DynamicEmbeddedDocument()
     curation["status"] = status
     curation["phase"] = "human_review"
     curation["reason"] = "studio_manual"
@@ -261,10 +263,10 @@ def update_labels(name: str, sample_id: str, payload: LabelUpdate) -> dict:
         label = payload.classification_label
         sample["normalized_label"] = label
         sample["normalized_labels"] = [label]
-        existing = sample.get("ground_truth_classification") or fo.Classification(label=label)
+        existing = sample_field(sample, "ground_truth_classification") or fo.Classification(label=label)
         existing.label = label
         sample["ground_truth_classification"] = existing
-        final = sample.get("final_label") or fo.Classification(label=label)
+        final = sample_field(sample, "final_label") or fo.Classification(label=label)
         final.label = label
         sample["final_label"] = final
     if payload.detections is not None:

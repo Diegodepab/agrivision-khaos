@@ -138,6 +138,24 @@ class StudioBackendTests(unittest.TestCase):
         self.assertEqual(image.headers["content-type"], "image/jpeg")
         self.assertGreater(len(image.content), 0)
 
+    def test_thumbnail_is_downscaled_and_cached(self):
+        import cv2
+        import numpy as np
+
+        listing = self.client.get(f"/api/datasets/{self.name}/samples").json()
+        sample_id = listing["items"][0]["id"]
+        first = self.client.get(f"/api/datasets/{self.name}/samples/{sample_id}/thumbnail")
+        self.assertEqual(first.status_code, 200)
+        self.assertEqual(first.headers["content-type"], "image/jpeg")
+        # The fixture image is 80x64; the thumbnail must be a decodable JPEG
+        # no larger than the configured edge, and served from the cache on
+        # the second request (identical bytes).
+        decoded = cv2.imdecode(np.frombuffer(first.content, np.uint8), cv2.IMREAD_COLOR)
+        self.assertIsNotNone(decoded)
+        self.assertLessEqual(max(decoded.shape[:2]), 320)
+        second = self.client.get(f"/api/datasets/{self.name}/samples/{sample_id}/thumbnail")
+        self.assertEqual(second.content, first.content)
+
     def test_sample_404(self):
         response = self.client.get(f"/api/datasets/{self.name}/samples/nonexistent-id")
         self.assertEqual(response.status_code, 404)

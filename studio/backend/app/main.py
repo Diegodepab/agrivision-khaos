@@ -7,13 +7,14 @@ server-side.
 
 from __future__ import annotations
 
+import os
 from collections import Counter
 from pathlib import Path
 
 import fiftyone as fo
 from fastapi import FastAPI, HTTPException, Query
 from fastapi.middleware.cors import CORSMiddleware
-from fastapi.responses import FileResponse
+from fastapi.responses import FileResponse, Response
 
 from agrivision_khaos.canonical import sample_field
 from studio.backend.app.converters import to_detail, to_summary
@@ -343,10 +344,69 @@ def sample_image(name: str, sample_id: str) -> FileResponse:
 
 
 @app.get("/api/datasets/{name}/samples/{sample_id}/thumbnail")
-def sample_thumbnail(name: str, sample_id: str) -> FileResponse:
-    """Placeholder: returns the full image. A real thumbnail cache is a
-    future optimization (see ADR-0004)."""
-    return sample_image(name, sample_id)
+def sample_thumbnail(name: str, sample_id: str) -> Response:
+    """Downscaled JPEG preview of the sample image.
+
+    The grid can show thousands of thumbnails, so serving the original
+    bytes per card is too expensive for large datasets. We downscale to
+    ``THUMBNAIL_MAX_EDGE`` on first request and cache the result under
+    ``AGRIVISION_STUDIO_THUMB_ROOT`` (keyed by sample id), invalidating
+    when the source file changes (mtime/size).
+    """
+    ds = get_dataset(name)
+    try:
+        sample = ds[sample_id]
+    except (KeyError, Exception):
+        raise HTTPException(status_code=404, detail=f"Sample {sample_id} not found")
+    path = Path(sample.filepath or "")
+    if not path.exists():
+        raise HTTPException(status_code=404, detail="Image file not found on disk")
+
+    stat = path.stat()
+    cache_root = _thumbnail_root()
+    cached = cache_root / f"{sample_id}.jpg"
+    if cached.is_file():
+        marker = cached.with_suffix(".meta")
+        if marker.is_file() and marker.read_text() == f"{stat.st_mtime_ns}:{stat.st_size}":
+            return Response(content=cached.read_bytes(), media_type="image/jpeg")
+
+    data = _render_thumbnail(path)
+    if data is None:
+        # Unsupported/undecodable image: fall back to the original bytes.
+        return FileResponse(path, media_type=_guess_mime(path))
+    cache_root.mkdir(parents=True, exist_ok=True)
+    cached.write_bytes(data)
+    cached.with_suffix(".meta").write_text(f"{stat.st_mtime_ns}:{stat.st_size}")
+    return Response(content=data, media_type="image/jpeg")
+
+
+THUMBNAIL_MAX_EDGE = int(os.environ.get("AGRIVISION_STUDIO_THUMB_EDGE", "320"))
+
+
+def _thumbnail_root() -> Path:
+    return Path(os.environ.get("AGRIVISION_STUDIO_THUMB_ROOT", "/tmp/agrivision-studio-thumbs"))
+
+
+def _render_thumbnail(path: Path) -> bytes | None:
+    """Decode ``path``, downscale to ``THUMBNAIL_MAX_EDGE`` and re-encode as JPEG."""
+    import cv2
+
+    image = cv2.imread(str(path), cv2.IMREAD_COLOR)
+    if image is None:
+        return None
+    height, width = image.shape[:2]
+    longest = max(height, width)
+    if longest > THUMBNAIL_MAX_EDGE:
+        scale = THUMBNAIL_MAX_EDGE / longest
+        image = cv2.resize(
+            image,
+            (max(1, int(width * scale)), max(1, int(height * scale))),
+            interpolation=cv2.INTER_AREA,
+        )
+    ok, encoded = cv2.imencode(".jpg", image, [int(cv2.IMWRITE_JPEG_QUALITY), 82])
+    if not ok:
+        return None
+    return bytes(encoded)
 
 
 def _guess_mime(path: Path) -> str:

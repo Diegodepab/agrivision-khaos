@@ -2274,6 +2274,7 @@ def _pipeline_fingerprint(args, policy: CurationPolicy, raw_dir: Path) -> str:
             "max_phase_drop": getattr(args, "max_phase_drop", 0.40),
             "max_total_drop": getattr(args, "max_total_drop", 0.65),
             "output_formats": sorted(parse_output_formats(args.output_formats)),
+            "layout": str(getattr(args, "layout", "unified") or "unified"),
             "export_dir": str(Path(args.export_dir).resolve()),
             "report_dir": str(Path(args.report_dir).resolve()),
             "require_gpu": bool(getattr(args, "require_gpu", False)),

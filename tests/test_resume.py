@@ -41,6 +41,8 @@ class ResumeFingerprintTests(TestCase):
             {"max_total_drop": 0.5},
             {"cleanlab_mode": "off"},
             {"output_formats": "classification"},
+            {"layout": "detection"},
+            {"layout": "classification"},
             {"export_dir": str(self.root / "other-output")},
             {"report_dir": str(self.root / "other-reports")},
             {"balance_classes": True},
